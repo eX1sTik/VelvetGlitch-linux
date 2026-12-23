@@ -1,0 +1,71 @@
+name: Build Velvet Glitch VST3 / AU
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: VelvetGlitch-Windows-VST3
+            plugin_path: build/VelvetGlitch_artefacts/Release/VST3/Velvet Glitch.vst3
+          - os: macos-latest
+            artifact: VelvetGlitch-macOS-VST3-AU
+            plugin_path: |
+              build/VelvetGlitch_artefacts/Release/VST3/Velvet Glitch.vst3
+              build/VelvetGlitch_artefacts/Release/AU/Velvet Glitch.component
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3 / AU
+        run: cmake --build build --config Release --parallel
+
+      - name: Upload Compiled Plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.plugin_path }}
+
+  build-linux:
+    # Build inside Ubuntu 22.04 container (glibc 2.35) so Velvet Glitch.so runs on Debian 12+,
+    # Ubuntu 22.04/24.04/26.04, Mint, Arch, Fedora without "GLIBC_2.43 not found" errors.
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+
+    steps:
+      - name: Install build tools and JUCE Linux dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential cmake git ca-certificates pkg-config \
+            libasound2-dev libx11-dev libxcomposite-dev libxcursor-dev \
+            libxext-dev libxinerama-dev libxrandr-dev libfreetype6-dev \
+            libfontconfig1-dev libcurl4-openssl-dev
+
+      - name: Fix Git safe directory inside container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Linux VST3
+        run: cmake --build build --config Release --parallel
+
+      - name: Upload Linux VST3 Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: VelvetGlitch-Linux-VST3
+          path: build/VelvetGlitch_artefacts/Release/VST3/Velvet Glitch.vst3
